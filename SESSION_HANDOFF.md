@@ -142,7 +142,7 @@ CLI remains available as a secondary interface.
 - Included quick free phone access workflow via LocalTunnel.
 - Included permanent free hosting workflow via Streamlit Community Cloud.
 - Added hero-level filter in dashboard: `Min matches per hero`.
-- Dashboard defaults now set both `Min matches per hero` and `Min matches per item` to `1`; old saved defaults of `6` are migrated once and slider changes stay synchronized with the active filters.
+- Dashboard defaults set `Min matches per hero` to `3` and `Min matches per item` to `2`; saved values of `1` or `6` are migrated once, while other slider choices stay synchronized with the active filters.
 - Hero table and hero selector now respect hero minimum matches threshold.
 - Added UX handling for empty hero set after hero threshold filter.
 - Updated `.gitignore` with `.runlogs/` and `.streamlit/secrets.toml`.

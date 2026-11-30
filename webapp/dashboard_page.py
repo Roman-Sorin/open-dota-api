@@ -2180,20 +2180,21 @@ if st.session_state.get("start_date") == date(2026, 9, 15):
         st.session_state["active_start_date"] = DEFAULT_FILTER_BASELINE_DATE
         _clear_detail_sections()
 
-if st.session_state.get("min_match_filter_defaults_version") != 4:
-    for min_matches_key in ("min_hero_matches", "min_item_matches"):
+min_match_defaults = {"min_hero_matches": 3, "min_item_matches": 2}
+if st.session_state.get("min_match_filter_defaults_version") != 5:
+    for min_matches_key, default_value in min_match_defaults.items():
         widget_key = f"{min_matches_key}_widget"
-        saved_value = st.session_state.get(min_matches_key, st.session_state.get(widget_key, 1))
-        if saved_value == 6:
-            saved_value = 1
+        saved_value = st.session_state.get(min_matches_key, st.session_state.get(widget_key, default_value))
+        if saved_value in (1, 6):
+            saved_value = default_value
         st.session_state[min_matches_key] = saved_value
         st.session_state[widget_key] = saved_value
-    st.session_state["min_match_filter_defaults_version"] = 4
+    st.session_state["min_match_filter_defaults_version"] = 5
 
-for min_matches_key in ("min_hero_matches", "min_item_matches"):
+for min_matches_key, default_value in min_match_defaults.items():
     widget_key = f"{min_matches_key}_widget"
     if widget_key not in st.session_state:
-        st.session_state[widget_key] = st.session_state.get(min_matches_key, 1)
+        st.session_state[widget_key] = st.session_state.get(min_matches_key, default_value)
 
 with st.sidebar:
     st.header("Filters")

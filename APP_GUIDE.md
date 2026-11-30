@@ -110,8 +110,8 @@ The project includes two interfaces:
 - Item winrates section has a safe legacy fallback path so mixed deploy/runtime restarts do not crash the section if the process still holds an older service object
 - Item winrate table no longer shows Avg K/D/A or derived KDA columns
 - Item winrate table is sorted by highest item winrate first (ties by larger sample)
-- Dashboard filter `Min matches per hero` defaults to `1`; sessions still holding the previous default `6` move to `1`
-- Dashboard filter `Min matches per item` defaults to `1`; sessions still holding the previous default `6` move to `1`
+- Dashboard filter `Min matches per hero` defaults to `3`; sessions holding an older default of `1` or `6` move to `3`
+- Dashboard filter `Min matches per item` defaults to `2`; sessions holding an older default of `1` or `6` move to `2`
 - After dashboard-page deployments, check the visible filter values as well as the `Build` hash; Streamlit Cloud can report the latest commit while still serving an older page process until a dependency-file rebuild.
 - Recent hero matches are displayed as a compact table below the item table
 - Recent hero matches show saved manual match tags inline and include an in-table native `Edit Tags` button on each visible match row
