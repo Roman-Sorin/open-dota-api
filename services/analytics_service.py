@@ -1158,6 +1158,14 @@ class DotaAnalyticsService:
     def _summary_item_ids(match: MatchSummary) -> list[int]:
         return [match.item_0, match.item_1, match.item_2, match.item_3, match.item_4, match.item_5]
 
+    def _final_item_ids_for_match(self, match: MatchSummary, player_row: dict | None) -> list[int]:
+        summary_items = self._summary_item_ids(match)
+        if isinstance(player_row, dict):
+            detail_items = self._player_row_item_ids(player_row)
+            if any(detail_items):
+                return detail_items
+        return summary_items
+
     def _extract_player_from_match_details(
         self,
         details: dict,
@@ -1384,6 +1392,8 @@ class DotaAnalyticsService:
                     player_slot=match.player_slot,
                 )
                 needs_hydration = not self._player_row_has_timing_data(player_row)
+                if not needs_hydration and not any(self._final_item_ids_for_match(match, player_row)):
+                    needs_hydration = True
 
             if needs_hydration:
                 missing_ids.append(match_id)
@@ -1608,7 +1618,7 @@ class DotaAnalyticsService:
         max_fallback_detail_calls = 35
         rate_limited = False
         for match in matches:
-            ids = self._summary_item_ids(match)
+            ids = self._final_item_ids_for_match(match, None)
             if not any(ids) and fallback_detail_calls < max_fallback_detail_calls:
                 # Fallback: get final inventory from match details when players/matches projection is empty.
                 try:
@@ -1623,10 +1633,9 @@ class DotaAnalyticsService:
                         player_id=player_id,
                         player_slot=match.player_slot,
                     )
-                    if player_row:
-                        ids = self._player_row_item_ids(player_row)
-                        if any(ids):
-                            fallback_item_matches += 1
+                    ids = self._final_item_ids_for_match(match, player_row)
+                    if any(ids):
+                        fallback_item_matches += 1
 
             for item_id in ids:
                 if item_id > 0:
@@ -1709,7 +1718,7 @@ class DotaAnalyticsService:
         rows: list[MatchRow] = []
 
         for match in matches[:limit]:
-            item_ids = self._summary_item_ids(match)
+            item_ids = self._final_item_ids_for_match(match, None)
             if not any(item_ids):
                 try:
                     details = self._get_match_details(match.match_id, allow_fetch=allow_detail_fetch)
@@ -1721,8 +1730,7 @@ class DotaAnalyticsService:
                         player_id=player_id,
                         player_slot=match.player_slot,
                     )
-                    if player_row:
-                        item_ids = self._player_row_item_ids(player_row)
+                    item_ids = self._final_item_ids_for_match(match, player_row)
             item_names = [self.references.item_names_by_id.get(item_id, f"#{item_id}") for item_id in item_ids if item_id > 0]
 
             rows.append(
@@ -1840,7 +1848,7 @@ class DotaAnalyticsService:
         )
 
         for match in matches[:limit]:
-            item_ids = self._summary_item_ids(match)
+            item_ids = self._final_item_ids_for_match(match, None)
             player_row = None
             try:
                 details = self._get_match_details(match.match_id, allow_fetch=allow_detail_fetch)
@@ -1852,8 +1860,7 @@ class DotaAnalyticsService:
                     player_id=player_id,
                     player_slot=match.player_slot,
                 )
-                if player_row:
-                    item_ids = self._player_row_item_ids(player_row)
+                item_ids = self._final_item_ids_for_match(match, player_row)
 
             rows.append(
                 RecentHeroMatch(

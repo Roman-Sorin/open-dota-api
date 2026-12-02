@@ -102,6 +102,7 @@ Turbo-only dashboard for your account:
 - Recent hero matches now show saved manual match tags inline and let you edit tags directly from each visible row via an in-table native `Edit Tags` button
 - Manual match tags are persisted separately from OpenDota payloads as user-owned data, so dashboard sync/detail refreshes do not overwrite them
 - Recent hero matches show only final slots, and item timings are shown only when the final item completion time is available
+- If a cached detail row has empty final slots, Recent Matches keeps final items from the match summary. When both cached sources lack final items, the section labels the row `Item data unavailable` and warns how many visible matches need a main dashboard hydration retry; section refreshes remain cache-only.
 - Recent hero matches also show consumable buffs from cached match details and mark them with a small `buff` chip
 - When final-item timings are available, recent-match items are ordered by earliest completion time
 - Recent hero matches include `Net Worth` and player `Hero Damage`

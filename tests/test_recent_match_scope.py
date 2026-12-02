@@ -88,10 +88,10 @@ def test_all_heroes_reuses_cached_patch_snapshot_when_patch_query_is_unavailable
 
 def test_recent_scope_cache_keys_are_independent() -> None:
     snapshot = (123, 42, "dashboard-sync")
-    selected_key = recent_scope_request_key(snapshot, SELECTED_HERO_SCOPE, 4)
-    all_key = recent_scope_request_key(snapshot, ALL_HEROES_SCOPE, 4)
+    selected_key = recent_scope_request_key(snapshot, SELECTED_HERO_SCOPE, 5)
+    all_key = recent_scope_request_key(snapshot, ALL_HEROES_SCOPE, 5)
 
     assert selected_key != all_key
-    assert recent_scope_request_key((*snapshot[:-1], "next-sync"), ALL_HEROES_SCOPE, 4) != all_key
+    assert recent_scope_request_key((*snapshot[:-1], "next-sync"), ALL_HEROES_SCOPE, 5) != all_key
     with pytest.raises(ValueError, match="Unknown recent match scope"):
-        recent_scope_request_key(snapshot, "Invalid", 4)
+        recent_scope_request_key(snapshot, "Invalid", 5)

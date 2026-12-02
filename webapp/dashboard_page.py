@@ -97,7 +97,7 @@ def round_seconds_to_minutes(total_seconds: float | int) -> int:
 
 OVERVIEW_SCHEMA_VERSION = 17
 ITEM_WINRATES_SCHEMA_VERSION = 3
-RECENT_MATCHES_SCHEMA_VERSION = 4
+RECENT_MATCHES_SCHEMA_VERSION = 5
 CONSUMABLE_BUFF_ITEM_KEYS: dict[str, int] = {
     "moon_shard": 247,
     "ultimate_scepter": 108,
@@ -3218,6 +3218,12 @@ with recent_section_container:
         recent_match_rows = recent_match_rows or []
         if recent_section_stale:
             st.caption("Recent matches were loaded before the latest dashboard refresh. Use the hero action bar below to rebuild this section from the current dashboard snapshot.")
+        missing_item_count = sum(1 for row in recent_match_rows if not row.items)
+        if missing_item_count:
+            st.warning(
+                f"Final item data is unavailable in cached summaries and details for {missing_item_count} visible match(es). "
+                "Use Refresh Turbo Dashboard to retry detail hydration."
+            )
         recent_rows_by_id = {int(row.match_id): row for row in recent_match_rows}
         st.caption(f"Showing {min(visible_recent_matches, len(matches))} of {len(matches)} matches")
 
@@ -3250,7 +3256,7 @@ with recent_section_container:
             item_html = (
                 f'<div class="recent-items-main">{regular_item_html}</div>'
                 f'<div class="recent-items-buffs">{buff_item_html}</div>'
-            ) if (regular_item_html or buff_item_html) else '<div class="recent-items-inline empty">No item data</div>'
+            ) if (regular_item_html or buff_item_html) else '<div class="recent-items-inline empty">Item data unavailable</div>'
             table_rows_html += (
                 "<tr>"
                 '<td class="col-hero recent-hero-cell">'

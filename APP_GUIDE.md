@@ -119,6 +119,8 @@ The project includes two interfaces:
 - `Recent Matches` uses the shared compact table density too, so headers stay visually attached to row values instead of drifting apart on wide screens
 - Manual match tags are persisted as separate user data in the match store, not embedded into OpenDota summary/detail payloads
 - Recent hero matches show final item slots only; timings are attached only to those final items when available from match details
+- Recent Matches and Database match rows retain summary final items if cached detail slots are empty. If neither source has final items, Recent Matches labels the row `Item data unavailable`, shows a visible coverage warning, and asks for `Refresh Turbo Dashboard`; recent-section refreshes do not fetch details.
+- Main dashboard hydration now treats a cached detail row with no final items in either source as incomplete even when it contains a `purchase_log`, so the next explicit dashboard refresh retries the OpenDota detail fetch.
 - Recent hero matches also show consumable buffs from cached match details (for example consumed `Aghanim's Scepter`), marked with a small `buff` chip and ordered alongside timed final items
 - In `Recent Matches`, regular end-of-match items stay left-aligned within the `Items` cell while consumable buffs are grouped against the right edge of that same cell
 - Recent hero matches repair legacy cached item timings on the next main dashboard refresh when an older stored detail row is missing `purchase_log`

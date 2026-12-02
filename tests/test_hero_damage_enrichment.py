@@ -627,6 +627,41 @@ def test_recent_hero_matches_use_final_slots_with_matching_final_item_timings() 
     assert [item.purchase_time_min for item in rows[0].items] == [3, 6, 9, 13, 17, 23]
 
 
+def test_recent_wraith_king_match_keeps_summary_items_when_cached_detail_slots_are_empty() -> None:
+    service = DotaAnalyticsService(client=_FakeClient(), cache=_FakeCache())
+    match = MatchSummary(
+        match_id=901,
+        start_time=0,
+        player_slot=0,
+        radiant_win=True,
+        kills=1,
+        deaths=2,
+        assists=5,
+        duration=17 * 60 + 49,
+        hero_id=1,
+        hero_damage=3700,
+        item_0=1,
+    )
+    service.cache.set("match_details_901", {
+        "players": [{
+            "account_id": 123,
+            "player_slot": 0,
+            "level": 21,
+            "net_worth": 0,
+            "hero_damage": 3700,
+            "item_0": 0,
+            "purchase_log": [{"key": "blink", "time": 600}],
+        }],
+    })
+
+    row = service.build_recent_hero_matches(123, [match], limit=1, allow_detail_fetch=False)[0]
+
+    assert row.duration == "17:49"
+    assert (row.kills, row.deaths, row.assists, row.hero_damage) == (1, 2, 5, 3700)
+    assert [item.item_name for item in row.items] == ["Blink Dagger"]
+    assert [item.purchase_time_min for item in row.items] == [10]
+
+
 def test_recent_hero_matches_use_aegis_objective_time_when_purchase_log_lacks_aegis() -> None:
     service = DotaAnalyticsService(client=_FakeClient(), cache=_FakeCache())
     matches = [

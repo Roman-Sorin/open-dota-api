@@ -316,6 +316,77 @@ def test_recent_hero_matches_include_saved_user_tag_labels() -> None:
     assert recent_rows[0].user_tags == ("MVP", "Highlight")
 
 
+def test_cached_recent_and_database_rows_preserve_summary_items_with_empty_detail_slots() -> None:
+    class _NoDetailFetchClient(_FakeClient):
+        def get_match_details(self, match_id: int) -> dict:
+            raise AssertionError("Section builders must not fetch match details")
+
+    store = SQLiteMatchStore(":memory:")
+    service = DotaAnalyticsService(client=_NoDetailFetchClient(), cache=_FakeCache(), match_store=store)
+    store.upsert_player_matches(123, [{
+        "match_id": 901,
+        "start_time": 1771552800,
+        "player_slot": 0,
+        "radiant_win": True,
+        "game_mode": 23,
+        "kills": 1,
+        "deaths": 2,
+        "assists": 5,
+        "duration": 1069,
+        "hero_id": 1,
+        "hero_damage": 3700,
+        "item_0": 1,
+    }])
+    store.upsert_match_detail(901, {"players": [{
+        "account_id": 123,
+        "player_slot": 0,
+        "hero_damage": 3700,
+        "net_worth": 0,
+        "item_0": 0,
+        "purchase_log": [],
+    }]})
+    matches = service.get_cached_matches(QueryFilters(player_id=123, game_mode=23, game_mode_name="Turbo"))
+
+    recent = service.build_recent_hero_matches(123, matches, limit=1, allow_detail_fetch=False)
+    database_rows = service.build_match_rows(123, matches, limit=1, allow_detail_fetch=False)
+
+    assert [item.item_id for item in recent[0].items] == [1]
+    assert database_rows[0].items == [service.references.item_names_by_id.get(1, "#1")]
+    assert service.get_match_ids_requiring_detail_hydration(
+        matches, player_id=123, require_purchase_log=True,
+    ) == []
+
+
+def test_main_dashboard_hydration_flags_match_with_no_cached_final_items() -> None:
+    store = SQLiteMatchStore(":memory:")
+    service = DotaAnalyticsService(client=_FakeClient(), cache=_FakeCache(), match_store=store)
+    store.upsert_player_matches(123, [{
+        "match_id": 902,
+        "start_time": 1771552800,
+        "player_slot": 0,
+        "radiant_win": True,
+        "game_mode": 23,
+        "kills": 1,
+        "deaths": 2,
+        "assists": 5,
+        "duration": 1069,
+        "hero_id": 1,
+        "hero_damage": 3700,
+    }])
+    store.upsert_match_detail(902, {"players": [{
+        "account_id": 123,
+        "player_slot": 0,
+        "hero_damage": 3700,
+        "net_worth": 0,
+        "purchase_log": [],
+    }]})
+    matches = service.get_cached_matches(QueryFilters(player_id=123, game_mode=23, game_mode_name="Turbo"))
+
+    assert service.get_match_ids_requiring_detail_hydration(
+        matches, player_id=123, require_purchase_log=True,
+    ) == [902]
+
+
 def test_cached_turbo_hero_overview_enriches_missing_viper_economy_and_damage_from_cached_details() -> None:
     client = _FakeClient()
     store = SQLiteMatchStore(":memory:")
@@ -841,6 +912,7 @@ def test_get_match_ids_requiring_detail_hydration_uses_batched_cached_detail_loo
             assists=1,
             duration=1200,
             hero_id=1,
+            item_0=1 if match_id in (101, 102) else 0,
         )
         for match_id in (101, 102, 103)
     ]
