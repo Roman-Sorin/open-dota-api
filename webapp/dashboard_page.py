@@ -29,6 +29,12 @@ from utils.exceptions import OpenDotaError, OpenDotaNotFoundError, OpenDotaRateL
 from utils import helpers as helpers_module
 from webapp.app_runtime import build_service, get_app_version, get_store_warning
 from webapp.dashboard_state import build_hero_snapshot_request_key
+from webapp.recent_match_scope import (
+    RECENT_MATCH_SCOPES,
+    SELECTED_HERO_SCOPE,
+    load_recent_scope_matches,
+    recent_scope_request_key,
+)
 from webapp import filter_defaults as filter_defaults_module
 
 importlib.reload(filter_defaults_module)
@@ -91,7 +97,7 @@ def round_seconds_to_minutes(total_seconds: float | int) -> int:
 
 OVERVIEW_SCHEMA_VERSION = 17
 ITEM_WINRATES_SCHEMA_VERSION = 3
-RECENT_MATCHES_SCHEMA_VERSION = 3
+RECENT_MATCHES_SCHEMA_VERSION = 4
 CONSUMABLE_BUFF_ITEM_KEYS: dict[str, int] = {
     "moon_shard": 247,
     "ultimate_scepter": 108,
@@ -572,11 +578,13 @@ def recent_matches_state_key(
     days: int | None,
     active_patches: list[str],
     active_start_date: date | None,
+    scope: str = SELECTED_HERO_SCOPE,
 ) -> str:
     patch_key = ",".join(active_patches) if active_patches else "no-patches"
     start_key = active_start_date.isoformat() if active_start_date else "no-start"
     days_key = str(days) if days is not None else "no-days"
-    return f"recent_matches_limit_{hero_id}_{days_key}_{patch_key}_{start_key}"
+    scope_hero_id = hero_id if scope == SELECTED_HERO_SCOPE else 0
+    return f"recent_matches_limit_{scope_hero_id}_{scope}_{days_key}_{patch_key}_{start_key}"
 
 
 def duration_bar_percent(duration_seconds: int, full_scale_seconds: int = 45 * 60) -> float:
@@ -907,6 +915,7 @@ def _edit_match_tags_dialog(
     selected_hero_name: str,
     current_hero_snapshot_key: tuple[object, ...],
     current_recent_request_key: tuple[object, ...],
+    recent_scope: str,
 ) -> None:
     st.caption(hero_label)
     normalized_current_tags = {str(tag).strip().lower() for tag in current_tag_labels}
@@ -934,6 +943,7 @@ def _edit_match_tags_dialog(
         selected_hero_name=selected_hero_name,
         current_hero_snapshot_key=current_hero_snapshot_key,
         current_recent_request_key=current_recent_request_key,
+        recent_scope=recent_scope,
     )
     st.rerun()
 
@@ -945,6 +955,7 @@ def _clear_detail_sections() -> None:
         "item_rows_by_key",
         "item_loaded_at_by_key",
         "recent_rows_by_key",
+        "recent_source_matches_by_key",
         "recent_loaded_at_by_key",
         "recent_limit_loaded_by_key",
     ):
@@ -1393,6 +1404,7 @@ def _refresh_match_tag_views(
     selected_hero_name: str,
     current_hero_snapshot_key: tuple[object, ...],
     current_recent_request_key: tuple[object, ...],
+    recent_scope: str,
 ) -> None:
     _rebuild_current_overview_from_cache(
         service,
@@ -1412,19 +1424,20 @@ def _refresh_match_tag_views(
         current_hero_snapshot_key,
         force_refresh=True,
     )
+    recent_matches = _load_recent_source_matches(
+        service,
+        player_id=player_id,
+        scope=recent_scope,
+        selected_hero_matches=hero_matches,
+        days=days,
+        active_patches=active_patches,
+        active_start_date=active_start_date,
+        request_key=current_recent_request_key,
+    )
     visible_recent_matches = int(_cache_get("recent_limit_loaded_by_key", current_recent_request_key) or 0)
     if visible_recent_matches > 0:
-        recent_rows = service.build_recent_hero_matches(
-            player_id=player_id,
-            matches=hero_matches,
-            limit=min(visible_recent_matches, len(hero_matches)),
-            allow_detail_fetch=False,
-        )
-        recent_rows = _augment_recent_rows_with_cached_buffs(
-            service,
-            player_id=player_id,
-            matches=hero_matches,
-            recent_rows=recent_rows,
+        recent_rows = _build_recent_section_rows(
+            service, player_id=player_id, matches=recent_matches, limit=visible_recent_matches,
         )
         _store_recent_section_snapshot(
             current_recent_request_key,
@@ -1563,6 +1576,55 @@ def _load_selected_hero_matches(
     _cache_set("hero_matches_by_key", current_hero_request_key, matches)
     _cache_set("hero_loaded_at_by_key", current_hero_request_key, _utcnow_iso())
     return matches
+
+
+def _load_recent_source_matches(
+    service: DotaAnalyticsService,
+    *,
+    player_id: int,
+    scope: str,
+    selected_hero_matches: list[MatchSummary],
+    days: int | None,
+    active_patches: list[str],
+    active_start_date: date | None,
+    request_key: tuple[object, ...],
+) -> list[MatchSummary]:
+    cached_matches = _cache_get("recent_source_matches_by_key", request_key)
+    if isinstance(cached_matches, list):
+        return cached_matches
+    patch_filtered_matches = None
+    if active_patches and not supports_patch_overview:
+        patch_filtered_matches = list(st.session_state.get("patch_filtered_matches") or [])
+    matches = load_recent_scope_matches(
+        service,
+        player_id=player_id,
+        scope=scope,
+        selected_hero_matches=selected_hero_matches,
+        days=days,
+        active_patches=active_patches,
+        active_start_date=active_start_date,
+        patch_filtered_matches=patch_filtered_matches,
+    )
+    _cache_set("recent_source_matches_by_key", request_key, matches)
+    return matches
+
+
+def _build_recent_section_rows(
+    service: DotaAnalyticsService,
+    *,
+    player_id: int,
+    matches: list[MatchSummary],
+    limit: int,
+) -> list[object]:
+    rows = service.build_recent_hero_matches(
+        player_id=player_id,
+        matches=matches,
+        limit=min(limit, len(matches)),
+        allow_detail_fetch=False,
+    )
+    return _augment_recent_rows_with_cached_buffs(
+        service, player_id=player_id, matches=matches[:limit], recent_rows=rows,
+    )
 
 
 def _get_turbo_overview_snapshot_safe(
@@ -2601,7 +2663,30 @@ matchup_request_key = _matchup_cache_key(
     selected_hero_id=selected_hero_id,
 )
 current_item_request_key = (*current_hero_snapshot_key, int(min_item_matches), ITEM_WINRATES_SCHEMA_VERSION)
-current_recent_request_key = (*current_hero_snapshot_key, RECENT_MATCHES_SCHEMA_VERSION)
+recent_section_container = st.container()
+with recent_section_container:
+    st.markdown("### Hero Recent Matches")
+    recent_scope = st.segmented_control(
+        "Matches",
+        options=RECENT_MATCH_SCOPES,
+        default=SELECTED_HERO_SCOPE,
+        key=f"recent_match_scope_{player_id}",
+    ) or SELECTED_HERO_SCOPE
+recent_scope_snapshot_key = (
+    current_hero_snapshot_key
+    if recent_scope == SELECTED_HERO_SCOPE
+    else build_hero_snapshot_request_key(
+        player_id=player_id,
+        hero_id=0,
+        days=days,
+        active_patches=active_patches,
+        active_start_date=active_start_date,
+        dashboard_loaded_at=str(dashboard_loaded_at) if dashboard_loaded_at is not None else None,
+    )
+)
+current_recent_request_key = recent_scope_request_key(
+    recent_scope_snapshot_key, recent_scope, RECENT_MATCHES_SCHEMA_VERSION,
+)
 _ensure_section_visible("matchup", matchup_request_key)
 _ensure_section_visible("item", current_item_request_key)
 _ensure_section_visible("recent", current_recent_request_key)
@@ -2634,7 +2719,6 @@ if not hero_matches_loaded:
     except Exception:  # noqa: BLE001
         hero_matches_loaded = False
 
-recent_section_container = st.container()
 item_section_container = st.container()
 
 st.caption("Selected hero actions")
@@ -3025,35 +3109,31 @@ with item_section_container:
         st.info("Item stats stay cached per hero/filter during the session. Use the hero action bar below to build this section from the current dashboard snapshot.")
 
 with recent_section_container:
-    recent_matches_key = recent_matches_state_key(selected_hero_id, days, active_patches, active_start_date)
+    recent_matches_key = recent_matches_state_key(selected_hero_id, days, active_patches, active_start_date, recent_scope)
     if recent_matches_key not in st.session_state:
         st.session_state[recent_matches_key] = 10
+
+    try:
+        matches = _load_recent_source_matches(
+            service,
+            player_id=player_id,
+            scope=recent_scope,
+            selected_hero_matches=hero_matches or [],
+            days=days,
+            active_patches=active_patches,
+            active_start_date=active_start_date,
+            request_key=current_recent_request_key,
+        )
+    except Exception as exc:  # noqa: BLE001
+        show_error(exc)
+        matches = []
 
     if load_all_sections or load_recent_matches:
         try:
             _mark_section_visible("recent", current_recent_request_key)
-            matches = _load_selected_hero_matches(
-                service,
-                player_id,
-                selected_hero_id,
-                selected_hero_name,
-                days,
-                active_patches,
-                active_start_date,
-                current_hero_snapshot_key,
-            )
             visible_recent_matches = int(st.session_state[recent_matches_key])
-            recent_rows = service.build_recent_hero_matches(
-                player_id=player_id,
-                matches=matches,
-                limit=min(visible_recent_matches, len(matches)),
-                allow_detail_fetch=False,
-            )
-            recent_rows = _augment_recent_rows_with_cached_buffs(
-                service,
-                player_id=player_id,
-                matches=matches,
-                recent_rows=recent_rows,
+            recent_rows = _build_recent_section_rows(
+                service, player_id=player_id, matches=matches, limit=visible_recent_matches,
             )
             _store_recent_section_snapshot(
                 current_recent_request_key,
@@ -3063,37 +3143,17 @@ with recent_section_container:
         except Exception as exc:  # noqa: BLE001
             show_error(exc)
 
-    st.markdown("### Hero Recent Matches")
     repair_recent_item_timings = st.button("Repair Missing Item Timings via OpenDota Parse")
     if repair_recent_item_timings:
         try:
-            matches = _load_selected_hero_matches(
-                service,
-                player_id,
-                selected_hero_id,
-                selected_hero_name,
-                days,
-                active_patches,
-                active_start_date,
-                current_hero_snapshot_key,
-            )
             visible_recent_matches = int(st.session_state[recent_matches_key])
             repair_status = service.repair_recent_match_item_timings(
                 player_id=player_id,
                 matches=matches,
                 limit=min(visible_recent_matches, len(matches)),
             )
-            recent_match_rows = service.build_recent_hero_matches(
-                player_id=player_id,
-                matches=matches,
-                limit=min(visible_recent_matches, len(matches)),
-                allow_detail_fetch=False,
-            )
-            recent_match_rows = _augment_recent_rows_with_cached_buffs(
-                service,
-                player_id=player_id,
-                matches=matches,
-                recent_rows=recent_match_rows,
+            recent_match_rows = _build_recent_section_rows(
+                service, player_id=player_id, matches=matches, limit=visible_recent_matches,
             )
             _mark_section_visible("recent", current_recent_request_key)
             _store_recent_section_snapshot(
@@ -3120,28 +3180,9 @@ with recent_section_container:
             _cache_set("recent_rows_by_key", current_recent_request_key, recent_match_rows)
     if (recent_match_rows is None or (load and _is_section_visible("recent", current_recent_request_key))) and _is_section_visible("recent", current_recent_request_key):
         try:
-            matches = _load_selected_hero_matches(
-                service,
-                player_id,
-                selected_hero_id,
-                selected_hero_name,
-                days,
-                active_patches,
-                active_start_date,
-                current_hero_snapshot_key,
-            )
             visible_recent_matches = int(st.session_state[recent_matches_key])
-            recent_match_rows = service.build_recent_hero_matches(
-                player_id=player_id,
-                matches=matches,
-                limit=min(visible_recent_matches, len(matches)),
-                allow_detail_fetch=False,
-            )
-            recent_match_rows = _augment_recent_rows_with_cached_buffs(
-                service,
-                player_id=player_id,
-                matches=matches,
-                recent_rows=recent_match_rows,
+            recent_match_rows = _build_recent_section_rows(
+                service, player_id=player_id, matches=matches, limit=visible_recent_matches,
             )
             _store_recent_section_snapshot(
                 current_recent_request_key,
@@ -3161,18 +3202,8 @@ with recent_section_container:
 
     if recent_matches_loaded and loaded_recent_matches != visible_recent_matches:
         try:
-            matches = hero_matches or []
-            recent_match_rows = service.build_recent_hero_matches(
-                player_id=player_id,
-                matches=matches,
-                limit=min(visible_recent_matches, len(matches)),
-                allow_detail_fetch=False,
-            )
-            recent_match_rows = _augment_recent_rows_with_cached_buffs(
-                service,
-                player_id=player_id,
-                matches=matches,
-                recent_rows=recent_match_rows,
+            recent_match_rows = _build_recent_section_rows(
+                service, player_id=player_id, matches=matches, limit=visible_recent_matches,
             )
             _store_recent_section_snapshot(
                 current_recent_request_key,
@@ -3281,6 +3312,7 @@ with recent_section_container:
                 selected_hero_name=selected_hero_name,
                 current_hero_snapshot_key=current_hero_snapshot_key,
                 current_recent_request_key=current_recent_request_key,
+                recent_scope=recent_scope,
             )
 
         if visible_recent_matches < len(matches):
@@ -3288,7 +3320,7 @@ with recent_section_container:
                 st.session_state[recent_matches_key] = min(visible_recent_matches + 10, len(matches))
                 st.rerun()
     else:
-        st.info("Recent matches stay cached per hero/filter during the session. Use the hero action bar below to build this section from the current dashboard snapshot.")
+        st.info("Recent matches stay cached per scope/filter during the session. Use the hero action bar below to build this section from the current dashboard snapshot.")
 
 with st.expander("Experimental: Hero Trends", expanded=False):
     st.caption("Daily trend view for the selected hero. Kept at the bottom because this section is still experimental.")

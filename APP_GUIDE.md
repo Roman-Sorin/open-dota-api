@@ -113,7 +113,8 @@ The project includes two interfaces:
 - Dashboard filter `Min matches per hero` defaults to `3`; sessions holding an older default of `1` or `6` move to `3`
 - Dashboard filter `Min matches per item` defaults to `2`; sessions holding an older default of `1` or `6` move to `2`
 - After dashboard-page deployments, check the visible filter values as well as the `Build` hash; Streamlit Cloud can report the latest commit while still serving an older page process until a dependency-file rebuild.
-- Recent hero matches are displayed as a compact table below the item table
+- `Hero Recent Matches` offers `Selected Hero` and `All Heroes`. The latter includes every hero in the active Turbo date/patch snapshot, newest first. Each view keeps its own cached rows and incremental `Load 10 more matches` limit; changing views does not fetch uncached match details.
+- Recent matches are displayed as a compact table
 - Recent hero matches show saved manual match tags inline and include an in-table native `Edit Tags` button on each visible match row
 - `Recent Matches` uses the shared compact table density too, so headers stay visually attached to row values instead of drifting apart on wide screens
 - Manual match tags are persisted as separate user data in the match store, not embedded into OpenDota summary/detail payloads

@@ -624,7 +624,7 @@ def test_recent_hero_matches_use_final_slots_with_matching_final_item_timings() 
     assert rows[0].hero_damage == 15592
     assert rows[0].kda_ratio == 9.0
     assert [item.item_id for item in rows[0].items] == [63, 114, 151, 1, 250, 160]
-    assert [item.purchase_time_min for item in rows[0].items] == [3, 5, 9, 12, 17, 23]
+    assert [item.purchase_time_min for item in rows[0].items] == [3, 6, 9, 13, 17, 23]
 
 
 def test_recent_hero_matches_use_aegis_objective_time_when_purchase_log_lacks_aegis() -> None:

@@ -97,7 +97,8 @@ Turbo-only dashboard for your account:
 - Item winrates table shows `Matches`, `Won`, and `Lost`; `Won` is green and `Lost` is red
 - Item winrates UI has a safe legacy fallback, so mixed deploy/runtime restarts do not crash if an older service object is still alive during a rerun
 - Item winrates no longer show Avg K/D/A or derived KDA columns
-- Recent hero matches shown as a compact one-row-per-match table under the item table
+- `Hero Recent Matches` has a `Selected Hero` / `All Heroes` switch. Both views use the active Turbo date/patch filters, show newest matches first, and retain separate cached rows and `Load 10 more matches` limits. Switching views rebuilds only from cached summaries/details.
+- Recent matches are shown as a compact one-row-per-match table
 - Recent hero matches now show saved manual match tags inline and let you edit tags directly from each visible row via an in-table native `Edit Tags` button
 - Manual match tags are persisted separately from OpenDota payloads as user-owned data, so dashboard sync/detail refreshes do not overwrite them
 - Recent hero matches show only final slots, and item timings are shown only when the final item completion time is available
